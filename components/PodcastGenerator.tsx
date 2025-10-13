@@ -9,10 +9,8 @@ const API_KEY_STORAGE_KEY = 'hackernews_podcast_api_key';
 export default function PodcastGenerator() {
   const [apiKey, setApiKey] = useState('');
   const [storyLimit, setStoryLimit] = useState(5);
-  const [loadingStories, setLoadingStories] = useState(false);
-  const [loadingDialogue, setLoadingDialogue] = useState(false);
-  const [loadingPodcast, setLoadingPodcast] = useState(false);
-  const [loadingAudio, setLoadingAudio] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [currentStep, setCurrentStep] = useState('');
   const [podcast, setPodcast] = useState<Podcast | null>(null);
   const [error, setError] = useState('');
   const [stories, setStories] = useState<HNStory[]>([]);
@@ -37,172 +35,97 @@ export default function PodcastGenerator() {
     }
   };
 
-  const handleGenerateDialogue = async () => {
+  // 一键生成播客（顺序执行所有步骤）
+  const handleGenerateAll = async () => {
     if (!apiKey.trim()) {
       setError('请输入硅基流动 API Key');
       return;
     }
 
-    if (stories.length === 0) {
-      setError('请先预览资讯');
-      return;
-    }
-
-    setLoadingDialogue(true);
+    setLoading(true);
     setError('');
-    // 生成新对话时才清除旧内容
+    setPodcast(null);
     setDialogue('');
     setShowDialogue(false);
 
     try {
-      const response = await fetch('/api/generate-dialogue', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          apiKey: apiKey.trim(),
-          stories,
-        }),
-      });
+      // 步骤 1: 获取资讯
+      setCurrentStep('📰 正在获取 HackerNews 资讯...');
+      const storiesResponse = await fetch(`/api/stories?limit=${storyLimit}`);
+      const storiesData = await storiesResponse.json();
 
-      const data = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || '生成对话失败');
+      if (!storiesData.success) {
+        throw new Error(storiesData.error || '获取资讯失败');
       }
 
-      setDialogue(data.dialogue);
-      setShowDialogue(true);
-    } catch (err) {
-      setError('❌ 生成对话失败: ' + (err instanceof Error ? err.message : '未知错误'));
-    } finally {
-      setLoadingDialogue(false);
-    }
-  };
+      setStories(storiesData.stories);
+      console.log(`✅ 获取到 ${storiesData.stories.length} 条资讯`);
 
-  const handleGenerate = async () => {
-    if (!apiKey.trim()) {
-      setError('请输入硅基流动 API Key');
-      return;
-    }
-
-    setLoadingPodcast(true);
-    setError('');
-    setPodcast(null);
-    // 不清除对话文案，保持显示
-    // setShowDialogue(false);
-    // setDialogue(''); // 保留对话内容
-
-    try {
-      const response = await fetch('/api/generate-podcast', {
+      // 步骤 2: 生成对话文案
+      setCurrentStep('💬 正在生成播客对话文案...');
+      const dialogueResponse = await fetch('/api/generate-dialogue', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           apiKey: apiKey.trim(),
-          storyLimit,
-          // 如果已有对话和资讯，传递给 API
-          dialogue: dialogue || undefined,
-          stories: stories.length > 0 ? stories : undefined,
+          stories: storiesData.stories,
         }),
       });
 
-      const data = await response.json();
+      const dialogueData = await dialogueResponse.json();
 
-      if (!data.success) {
-        throw new Error(data.error || '生成失败');
+      if (!dialogueData.success) {
+        throw new Error(dialogueData.error || '生成对话失败');
       }
 
-      setPodcast(data.podcast);
-      setStories(data.podcast.stories);
-      // 更新对话内容为完整播客的对话
-      setDialogue(data.podcast.dialogue);
+      setDialogue(dialogueData.dialogue);
       setShowDialogue(true);
-    } catch (err) {
-      setError('❌ 生成播客失败: ' + (err instanceof Error ? err.message : '未知错误'));
-    } finally {
-      setLoadingPodcast(false);
-    }
-  };
+      console.log(`✅ 对话文案已生成，长度: ${dialogueData.dialogue.length} 字`);
 
-  const handleGenerateAudio = async () => {
-    if (!apiKey.trim()) {
-      setError('请输入硅基流动 API Key');
-      return;
-    }
-
-    if (!dialogue || dialogue.trim().length === 0) {
-      setError('请先生成对话文案');
-      return;
-    }
-
-    setLoadingAudio(true);
-    setError('');
-
-    try {
-      console.log('Sending request to /api/generate-audio');
-      console.log('API Key:', apiKey ? 'provided' : 'missing');
-      console.log('Dialogue length:', dialogue?.length || 0);
-      
-      const response = await fetch('/api/generate-audio', {
+      // 步骤 3: 生成音频
+      setCurrentStep('🎵 正在生成播客音频...');
+      const audioResponse = await fetch('/api/generate-audio', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           apiKey: apiKey.trim(),
-          dialogue,
+          dialogue: dialogueData.dialogue,
         }),
       });
 
-      console.log('Response status:', response.status);
-      const data = await response.json();
-      console.log('Response data:', data);
+      const audioData = await audioResponse.json();
 
-      if (!data.success) {
-        const errorMsg = data.details ? `${data.error}\n详情: ${data.details}` : data.error;
+      if (!audioData.success) {
+        const errorMsg = audioData.details ? `${audioData.error}\n详情: ${audioData.details}` : audioData.error;
         throw new Error(errorMsg || '生成音频失败');
       }
 
-      // 创建或更新播客对象
+      // 创建播客对象
       const newPodcast: Podcast = {
         id: Date.now().toString(),
         title: `HackerNews 播客 - ${new Date().toLocaleDateString('zh-CN')}`,
-        dialogue,
-        audioUrl: data.audioUrl,
-        stories,
+        dialogue: dialogueData.dialogue,
+        audioUrl: audioData.audioUrl,
+        stories: storiesData.stories,
         createdAt: new Date().toISOString(),
         status: 'ready'
       };
 
       setPodcast(newPodcast);
+      setCurrentStep('✅ 播客生成完成！');
+      console.log('✅ 播客音频已生成');
+
     } catch (err) {
-      console.error('Error in handleGenerateAudio:', err);
-      setError('❌ 生成音频失败: ' + (err instanceof Error ? err.message : '未知错误'));
+      console.error('Error in handleGenerateAll:', err);
+      setError('❌ ' + (err instanceof Error ? err.message : '未知错误'));
+      setCurrentStep('');
     } finally {
-      setLoadingAudio(false);
-    }
-  };
-
-  const handleFetchStories = async () => {
-    setLoadingStories(true);
-    setError('');
-
-    try {
-      const response = await fetch(`/api/stories?limit=${storyLimit}`);
-      const data = await response.json();
-
-      if (!data.success) {
-        throw new Error(data.error || '获取资讯失败');
-      }
-
-      setStories(data.stories);
-    } catch (err) {
-      setError('❌ 获取资讯失败: ' + (err instanceof Error ? err.message : '未知错误'));
-    } finally {
-      setLoadingStories(false);
+      setLoading(false);
+      setTimeout(() => setCurrentStep(''), 2000);
     }
   };
 
@@ -222,9 +145,8 @@ export default function PodcastGenerator() {
           </p>
           <div className="max-w-2xl mx-auto bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
             <p className="text-sm text-blue-800 dark:text-blue-300">
-              💡 <strong>使用流程：</strong> 
-              ① 预览资讯 → ② 生成对话文案 → ③ 生成音频 
-              <span className="text-blue-600 dark:text-blue-400">（或直接点击"生成完整播客"一键完成）</span>
+              💡 <strong>使用说明：</strong> 
+              点击"一键生成播客"按钮，系统将自动完成：获取资讯 → 生成文案 → 合成音频
             </p>
           </div>
         </div>
@@ -282,59 +204,29 @@ export default function PodcastGenerator() {
               />
             </div>
 
-            <div className="flex gap-4">
-              <button
-                onClick={handleFetchStories}
-                disabled={loadingStories || loadingDialogue || loadingPodcast || loadingAudio}
-                className="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loadingStories ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    加载中...
-                  </>
-                ) : (
-                  <>
-                    📰 预览资讯
-                  </>
-                )}
-              </button>
+            <button
+              onClick={handleGenerateAll}
+              disabled={loading || !apiKey.trim()}
+              className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-4 px-8 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3 shadow-lg hover:shadow-xl"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-6 h-6 animate-spin" />
+                  <span className="text-lg">{currentStep || '生成中...'}</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-6 h-6" />
+                  <span className="text-lg">🎙️ 一键生成播客</span>
+                </>
+              )}
+            </button>
 
-              <button
-                onClick={handleGenerateDialogue}
-                disabled={loadingStories || loadingDialogue || loadingPodcast || loadingAudio || !apiKey.trim() || stories.length === 0}
-                className="flex-1 bg-purple-500 hover:bg-purple-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loadingDialogue ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    生成中...
-                  </>
-                ) : (
-                  <>
-                    💬 生成对话文案
-                  </>
-                )}
-              </button>
-
-              <button
-                onClick={handleGenerate}
-                disabled={loadingStories || loadingDialogue || loadingPodcast || loadingAudio || !apiKey.trim()}
-                className="flex-1 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-3 px-6 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {loadingPodcast ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    生成中...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-5 h-5" />
-                    🎙️ 生成完整播客
-                  </>
-                )}
-              </button>
-            </div>
+            {currentStep && !loading && (
+              <div className="mt-4 text-center text-green-600 dark:text-green-400 font-medium">
+                {currentStep}
+              </div>
+            )}
           </div>
 
           {error && (
@@ -352,6 +244,58 @@ export default function PodcastGenerator() {
           )}
         </div>
 
+        {/* Podcast Result - Audio Player (显示在最上面) */}
+        {podcast && podcast.audioUrl && (
+          <div className="max-w-4xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8 mb-8">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
+                🎙️ {podcast.title}
+              </h2>
+              <a
+                href={podcast.audioUrl}
+                download
+                className="flex items-center gap-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                下载音频
+              </a>
+            </div>
+
+            {/* Audio Player */}
+            <div className="bg-gradient-to-br from-orange-50 to-blue-50 dark:from-gray-900 dark:to-gray-800 rounded-lg p-6">
+              <audio
+                controls
+                className="w-full"
+                src={podcast.audioUrl}
+              >
+                您的浏览器不支持音频播放
+              </audio>
+            </div>
+
+            <div className="mt-4 text-sm text-gray-500 dark:text-gray-400 text-center">
+              生成时间：{new Date(podcast.createdAt).toLocaleString('zh-CN')}
+            </div>
+          </div>
+        )}
+
+        {/* Audio Error Warning */}
+        {podcast && podcast.audioError && !podcast.audioUrl && (
+          <div className="max-w-4xl mx-auto mb-8 p-4 bg-yellow-50 dark:bg-yellow-900/20 border-l-4 border-yellow-500 rounded-lg">
+            <div className="flex items-start gap-3">
+              <div className="flex-shrink-0 text-2xl">⚠️</div>
+              <div className="flex-1">
+                <h3 className="font-semibold text-yellow-800 dark:text-yellow-300 mb-1">音频生成失败</h3>
+                <p className="text-yellow-700 dark:text-yellow-400 text-sm">
+                  {podcast.audioError}
+                </p>
+                <p className="text-yellow-600 dark:text-yellow-500 text-sm mt-2">
+                  对话文案已生成，您可以复制使用或稍后重试音频生成。
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Dialogue Preview */}
         {showDialogue && dialogue && (
           <div className="max-w-4xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8 mb-8">
@@ -363,7 +307,7 @@ export default function PodcastGenerator() {
                 {dialogue}
               </div>
             </div>
-            <div className="mt-6 flex justify-center gap-4">
+            <div className="mt-6 flex justify-center">
               <button
                 onClick={() => {
                   navigator.clipboard.writeText(dialogue);
@@ -372,23 +316,6 @@ export default function PodcastGenerator() {
                 className="px-6 py-2 bg-purple-500 hover:bg-purple-600 text-white rounded-lg transition-colors flex items-center gap-2"
               >
                 📋 复制文案
-              </button>
-              <button
-                onClick={handleGenerateAudio}
-                disabled={loadingAudio || loadingPodcast || !apiKey.trim() || !dialogue || dialogue.trim().length === 0}
-                className="px-6 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                title={!dialogue || dialogue.trim().length === 0 ? '请先生成对话文案' : '基于当前文案生成音频'}
-              >
-                {loadingAudio ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    生成中...
-                  </>
-                ) : (
-                  <>
-                    🎵 生成音频
-                  </>
-                )}
               </button>
             </div>
           </div>
@@ -439,71 +366,6 @@ export default function PodcastGenerator() {
           </div>
         )}
 
-        {/* Podcast Result */}
-        {podcast && (
-          <div className="max-w-4xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
-                🎙️ {podcast.title}
-              </h2>
-              {podcast.audioUrl && (
-                <a
-                  href={podcast.audioUrl}
-                  download
-                  className="flex items-center gap-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  下载
-                </a>
-              )}
-            </div>
-
-            {/* Audio Error Warning */}
-            {podcast.audioError && (
-              <div className="mb-6 p-4 bg-yellow-50 dark:bg-yellow-900/20 border-l-4 border-yellow-500 rounded-lg">
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 text-2xl">⚠️</div>
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-yellow-800 dark:text-yellow-300 mb-1">音频生成失败</h3>
-                    <p className="text-yellow-700 dark:text-yellow-400 text-sm">
-                      {podcast.audioError}
-                    </p>
-                    <p className="text-yellow-600 dark:text-yellow-500 text-sm mt-2">
-                      对话文案已生成，您可以复制使用或稍后重试音频生成。
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Audio Player */}
-            {podcast.audioUrl && (
-              <div className="mb-8">
-                <audio
-                  controls
-                  className="w-full"
-                  src={podcast.audioUrl}
-                >
-                  您的浏览器不支持音频播放
-                </audio>
-              </div>
-            )}
-
-            {/* Dialogue Content */}
-            <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-6">
-              <h3 className="text-lg font-semibold mb-4 text-gray-800 dark:text-white">
-                对谈内容
-              </h3>
-              <div className="space-y-4 text-gray-700 dark:text-gray-300 whitespace-pre-wrap">
-                {podcast.dialogue}
-              </div>
-            </div>
-
-            <div className="mt-6 text-sm text-gray-500 dark:text-gray-400 text-center">
-              生成时间：{new Date(podcast.createdAt).toLocaleString('zh-CN')}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
