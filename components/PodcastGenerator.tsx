@@ -251,14 +251,22 @@ export default function PodcastGenerator() {
               <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
                 🎙️ {podcast.title}
               </h2>
-              <a
-                href={podcast.audioUrl}
-                download
+              <button
+                onClick={() => {
+                  if (!podcast.audioUrl) return;
+                  // 将 Base64 Data URL 转换为可下载的文件
+                  const link = document.createElement('a');
+                  link.href = podcast.audioUrl;
+                  link.download = `hackernews-podcast-${Date.now()}.mp3`;
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                }}
                 className="flex items-center gap-2 px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors"
               >
                 <Download className="w-4 h-4" />
                 下载音频
-              </a>
+              </button>
             </div>
 
             {/* Audio Player */}

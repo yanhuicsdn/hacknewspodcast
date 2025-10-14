@@ -73,11 +73,12 @@ ${storiesText}
 
 /**
  * 使用 MOSS-TTSD 生成播客音频
+ * 返回 Base64 Data URL（适用于 Vercel 只读文件系统）
  */
 export async function generatePodcastAudio(
   dialogue: string,
   apiKey: string
-): Promise<Buffer> {
+): Promise<string> {
   try {
     console.log('Calling SiliconFlow TTS API via fetch...');
     const requestData = {
@@ -108,7 +109,12 @@ export async function generatePodcastAudio(
 
     const audioBuffer = await response.arrayBuffer();
     console.log(`Audio generated successfully, size: ${audioBuffer.byteLength} bytes`);
-    return Buffer.from(audioBuffer);
+    
+    // 将音频转换为 Base64 Data URL
+    const base64Audio = Buffer.from(audioBuffer).toString('base64');
+    const audioDataUrl = `data:audio/mpeg;base64,${base64Audio}`;
+    
+    return audioDataUrl;
   } catch (error) {
     console.error('Failed to generate podcast audio:', error);
     

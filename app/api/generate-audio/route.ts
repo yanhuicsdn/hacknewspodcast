@@ -1,6 +1,4 @@
 import { NextResponse } from 'next/server';
-import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
 
 export async function POST(request: Request) {
   try {
@@ -64,28 +62,15 @@ export async function POST(request: Request) {
     const audioBuffer = await response.arrayBuffer();
     console.log(`Audio buffer size: ${audioBuffer.byteLength} bytes`);
 
-    // 保存音频文件
-    const timestamp = Date.now();
-    const filename = `podcast-${timestamp}.mp3`;
-    const publicDir = join(process.cwd(), 'public', 'podcasts');
+    // 将音频转换为 Base64 Data URL（适用于 Vercel 只读文件系统）
+    const base64Audio = Buffer.from(audioBuffer).toString('base64');
+    const audioDataUrl = `data:audio/mpeg;base64,${base64Audio}`;
     
-    // 确保目录存在
-    console.log('Creating directory:', publicDir);
-    try {
-      await mkdir(publicDir, { recursive: true });
-    } catch (error) {
-      // 目录可能已存在，忽略错误
-      console.log('Directory already exists or created');
-    }
-
-    const filepath = join(publicDir, filename);
-    console.log('Saving audio to:', filepath);
-    await writeFile(filepath, Buffer.from(audioBuffer));
-    console.log('Audio saved successfully');
+    console.log('Audio converted to Base64 Data URL successfully');
 
     return NextResponse.json({
       success: true,
-      audioUrl: `/podcasts/${filename}`
+      audioUrl: audioDataUrl
     });
   } catch (error) {
     console.error('=== Error generating audio ===');

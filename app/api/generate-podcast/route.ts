@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getTopStories } from '@/lib/hackernews';
 import { generatePodcastDialogue, generatePodcastAudio } from '@/lib/siliconflow';
-import { writeFile, mkdir } from 'fs/promises';
-import { join } from 'path';
 
 export async function POST(request: Request) {
   try {
@@ -47,32 +45,14 @@ export async function POST(request: Request) {
       console.log(`Step 2: Using provided dialogue (${dialogue.length} chars)`);
     }
 
-    // 3. 生成播客音频
+    // 3. 生成播客音频（返回 Base64 Data URL）
     let audioUrl = null;
     let audioError = null;
     
     try {
       console.log('Step 3: Generating audio...');
-      const audioBuffer = await generatePodcastAudio(dialogue, apiKey);
-      console.log(`Step 3: Audio generated, size: ${audioBuffer.length} bytes`);
-
-      // 4. 保存音频文件
-      console.log('Step 4: Saving audio file...');
-      const timestamp = Date.now();
-      const filename = `podcast-${timestamp}.mp3`;
-      const publicDir = join(process.cwd(), 'public', 'podcasts');
-      
-      try {
-        await mkdir(publicDir, { recursive: true });
-      } catch (error) {
-        // 目录可能已存在，忽略错误
-      }
-
-      const filepath = join(publicDir, filename);
-      await writeFile(filepath, audioBuffer);
-      console.log(`Step 4: Audio saved to ${filepath}`);
-      
-      audioUrl = `/podcasts/${filename}`;
+      audioUrl = await generatePodcastAudio(dialogue, apiKey);
+      console.log('Step 3: Audio generated as Base64 Data URL');
     } catch (error) {
       console.error('Audio generation failed, but dialogue is available:', error);
       audioError = error instanceof Error ? error.message : 'TTS 音频生成失败';

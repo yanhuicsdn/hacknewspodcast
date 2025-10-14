@@ -82,7 +82,7 @@ hackernews-podcast/
 │   ├── api/                    # API 路由
 │   │   ├── stories/           # 获取 HackerNews 资讯
 │   │   ├── generate-dialogue/ # 生成播客对谈
-│   │   ├── generate-audio/    # 生成音频
+│   │   ├── generate-audio/    # 生成音频（返回 Base64 Data URL）
 │   │   └── generate-podcast/  # 一键生成完整播客
 │   ├── globals.css            # 全局样式
 │   ├── layout.tsx             # 根布局
@@ -93,8 +93,6 @@ hackernews-podcast/
 │   ├── types.ts               # TypeScript 类型定义
 │   ├── hackernews.ts          # HackerNews API 封装
 │   └── siliconflow.ts         # 硅基流动 API 封装
-├── public/
-│   └── podcasts/              # 生成的播客音频文件
 ├── .env.local.example         # 环境变量示例
 ├── package.json               # 项目依赖
 └── README.md                  # 项目文档
@@ -180,9 +178,10 @@ npm start
 ## ⚠️ 注意事项
 
 1. **API 配额**：硅基流动 API 有使用配额限制，请合理使用
-2. **音频文件**：生成的音频文件保存在 `public/podcasts/` 目录，建议定期清理
+2. **音频存储**：音频以 Base64 Data URL 格式返回，适用于 Vercel 等只读文件系统环境
 3. **生成时间**：完整播客生成需要 30-60 秒，请耐心等待
 4. **网络要求**：需要稳定的网络连接访问 HackerNews 和硅基流动 API
+5. **音频大小**：由于使用 Base64 编码，音频文件会比原始文件大约 33%，建议控制对话长度在 300 字以内
 
 ## 📄 许可证
 
